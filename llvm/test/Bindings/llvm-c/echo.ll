@@ -75,6 +75,13 @@ define void @types() {
   ret void
 }
 
+; An alloca in a non-default address space keeps its address space.
+define void @alloca_addrspace() {
+  %a = alloca i32, align 4, addrspace(1)
+  %b = alloca i64, align 8, addrspace(5)
+  ret void
+}
+
 ; Target extension types:
 define target("target.ext.1") @target_ext_01(target("target.ext.1") %0) {
   ret target("target.ext.1") %0
