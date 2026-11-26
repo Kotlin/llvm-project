@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/ADT/BitVector.h"
 #include "llvm/Support/LEB128.h"
 #include "llvm/Support/DataTypes.h"
 #include "llvm/Support/raw_ostream.h"
@@ -472,6 +473,70 @@ TEST(LEB128Test, ULEB128Size) {
   EXPECT_EQ(10u, getULEB128Size(0x8000000000000000ULL));
 
   EXPECT_EQ(10u, getULEB128Size(UINT64_MAX));
+}
+
+TEST(LEB128Test, EncodeULEB128BitVector) {
+#define EXPECT_ULEB128_BV_EQ(EXPECTED, VECTOR)                                 \
+  do {                                                                         \
+    std::string Expected(EXPECTED, sizeof(EXPECTED) - 1);                      \
+    std::string Actual;                                                        \
+    raw_string_ostream Stream(Actual);                                         \
+    unsigned Size = encodeULEB128(VECTOR, Stream);                             \
+    EXPECT_EQ(Expected, Actual);                                               \
+    EXPECT_EQ(Expected.size(), Size);                                          \
+  } while (0)
+
+  // An empty vector is one zero byte.
+  BitVector Empty;
+  EXPECT_ULEB128_BV_EQ("\x00", Empty);
+
+  // Bit 0 is the lowest bit of the first byte.
+  BitVector OneBit(1);
+  OneBit.set(0);
+  EXPECT_ULEB128_BV_EQ("\x01", OneBit);
+
+  BitVector Bit3(5);
+  Bit3.set(3);
+  EXPECT_ULEB128_BV_EQ("\x08", Bit3);
+
+  // Seven bits fit one byte, so the high bit is data and not a continuation.
+  BitVector SevenAll(7);
+  SevenAll.set();
+  EXPECT_ULEB128_BV_EQ("\x7f", SevenAll);
+
+  BitVector SevenTop(7);
+  SevenTop.set(6);
+  EXPECT_ULEB128_BV_EQ("\x40", SevenTop);
+
+  // Bit 7 needs a second byte, so the first byte has the continuation bit.
+  BitVector EightBits(8);
+  EightBits.set(7);
+  EXPECT_ULEB128_BV_EQ("\x80\x01", EightBits);
+
+  BitVector EightAll(8);
+  EightAll.set();
+  EXPECT_ULEB128_BV_EQ("\xff\x01", EightAll);
+
+  // Bit 63 is bit 0 of the tenth byte.
+  BitVector Bit63(64);
+  Bit63.set(63);
+  EXPECT_ULEB128_BV_EQ("\x80\x80\x80\x80\x80\x80\x80\x80\x80\x01", Bit63);
+
+  // Zero bits after the last set bit are not encoded.
+  BitVector TrailingZeros(200);
+  TrailingZeros.set(1);
+  EXPECT_ULEB128_BV_EQ("\x02", TrailingZeros);
+
+  BitVector TrailingZeros8(200);
+  TrailingZeros8.set(8);
+  EXPECT_ULEB128_BV_EQ("\x80\x02", TrailingZeros8);
+
+  // All bits set across two bytes; the last byte has no continuation bit.
+  BitVector TwoGroups(14);
+  TwoGroups.set();
+  EXPECT_ULEB128_BV_EQ("\xff\x7f", TwoGroups);
+
+#undef EXPECT_ULEB128_BV_EQ
 }
 
 }  // anonymous namespace
