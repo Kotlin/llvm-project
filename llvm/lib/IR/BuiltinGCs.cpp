@@ -123,7 +123,7 @@ public:
     // These options are all gc.root specific, we specify them so that the
     // gc.root lowering code doesn't run.
     NeededSafePoints = false;
-    UsesMetadata = false;
+    UsesMetadata = true;
     ForceRegisterSpill = true;
   }
 
@@ -149,7 +149,7 @@ static GCRegistry::Add<StatepointGC> D("statepoint-example",
                                        "an example strategy for statepoint");
 static GCRegistry::Add<CoreCLRGC> E("coreclr", "CoreCLR-compatible GC");
 static GCRegistry::Add<KotlinNativeGC>
-    F("kotlin-native", "Kotlin/Native GC strategy");
+    F("kotlin-native", "Kotlin/Native GC strategy (delta-main stack maps)");
 
 // Provide hook to ensure the containing library is fully loaded.
 void llvm::linkAllBuiltinGCs() {}
