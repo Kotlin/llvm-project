@@ -48,6 +48,7 @@
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/DiagnosticPrinter.h"
+#include "llvm/IR/GCStrategy.h"
 #include "llvm/IR/GlobalPtrAuthInfo.h"
 #include "llvm/IR/Mangler.h"
 #include "llvm/IR/Module.h"
@@ -1125,6 +1126,15 @@ void AArch64AsmPrinter::emitLOHs() {
 void AArch64AsmPrinter::emitFunctionBodyEnd() {
   if (!AArch64FI->getLOHRelated().empty())
     emitLOHs();
+
+  const Function &F = MF->getFunction();
+  if (!isKotlinNativeGC(F))
+    return;
+  auto &FnInfos = SM.getFnInfos();
+  if (auto It = FnInfos.find(CurrentFnSym); It != FnInfos.end()) {
+    It->second.End = createTempSymbol("kn_func_end");
+    OutStreamer->emitLabel(It->second.End);
+  }
 }
 
 /// GetCPISymbol - Return the symbol for the specified constant pool entry.
