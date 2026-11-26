@@ -241,6 +241,7 @@
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/GCStrategy.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCDwarf.h"
 #include "llvm/Support/CommandLine.h"
@@ -334,6 +335,9 @@ static StackOffset getSVEStackSize(const MachineFunction &MF);
 static Register findScratchNonCalleeSaveRegister(MachineBasicBlock *MBB,
                                                  bool HasCall = false);
 static bool requiresSaveVG(const MachineFunction &MF);
+static StackOffset getFPOffset(const MachineFunction &MF, int64_t ObjectOffset);
+static StackOffset getStackOffset(const MachineFunction &MF,
+                                  int64_t ObjectOffset);
 
 // Conservatively, returns true if the function is likely to have an SVE vectors
 // on the stack. This function is safe to be called before callee-saves or
@@ -571,6 +575,9 @@ bool AArch64FrameLowering::hasFPImpl(const MachineFunction &MF) const {
   // DefaultSafeSPDisplacement is fine as we only emergency spill GP regs.
   if (!MFI.isMaxCallFrameSizeComputed() ||
       MFI.getMaxCallFrameSize() > DefaultSafeSPDisplacement)
+    return true;
+
+  if (isKotlinNativeGC(MF.getFunction()))
     return true;
 
   return false;
@@ -1925,7 +1932,7 @@ void AArch64FrameLowering::emitPacRetPlusLeafHardening(
 void AArch64FrameLowering::emitPrologue(MachineFunction &MF,
                                         MachineBasicBlock &MBB) const {
   MachineBasicBlock::iterator MBBI = MBB.begin();
-  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  MachineFrameInfo &MFI = MF.getFrameInfo();
   const Function &F = MF.getFunction();
   const AArch64Subtarget &Subtarget = MF.getSubtarget<AArch64Subtarget>();
   const AArch64RegisterInfo *RegInfo = Subtarget.getRegisterInfo();
@@ -2554,6 +2561,23 @@ void AArch64FrameLowering::emitPrologue(MachineFunction &MF,
     emitCalleeSavedGPRLocations(MBB, MBBI);
     emitCalleeSavedSVELocations(MBB, MBBI);
   }
+
+  if (isKotlinNativeGC(MF.getFunction())) {
+    if (!hasFP(MF))
+      report_fatal_error(
+          ("delta-main: function " + MF.getName() +
+           " has no frame pointer; stack map offsets are FP-relative"));
+
+    if (MFI.hasVarSizedObjects() || RegInfo->hasStackRealignment(MF)) {
+      // Stack map slots are converted from SP to FP with a constant delta,
+      // which is only valid when SP does not move relative to FP.
+      report_fatal_error(("delta-main: function " + MF.getName() +
+                          " has var sized objects or stack realignment"));
+    }
+
+    MFI.setOffsetAdjustment(getFPOffset(MF, 0).getFixed() -
+                            getStackOffset(MF, 0).getFixed());
+  }
 }
 
 static bool isFuncletReturnInstr(const MachineInstr &MI) {
@@ -3048,12 +3072,13 @@ bool AArch64FrameLowering::enableFullCFIFixup(const MachineFunction &MF) const {
 StackOffset
 AArch64FrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
                                              Register &FrameReg) const {
-  return resolveFrameIndexReference(
-      MF, FI, FrameReg,
-      /*PreferFP=*/
+  bool PreferFP =
       MF.getFunction().hasFnAttribute(Attribute::SanitizeHWAddress) ||
-          MF.getFunction().hasFnAttribute(Attribute::SanitizeMemTag),
-      /*ForSimm=*/false);
+      MF.getFunction().hasFnAttribute(Attribute::SanitizeMemTag) ||
+      isKotlinNativeGC(MF.getFunction());
+
+  return resolveFrameIndexReference(MF, FI, FrameReg, PreferFP,
+                                    /*ForSimm=*/false);
 }
 
 StackOffset
