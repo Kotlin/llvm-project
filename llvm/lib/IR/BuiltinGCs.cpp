@@ -114,6 +114,27 @@ public:
   }
 };
 
+/// GC strategy for Kotlin/Native delta-main stack maps.
+class KotlinNativeGC : public GCStrategy {
+public:
+  KotlinNativeGC() {
+    UseStatepoints = true;
+    UseRS4GC = true;
+    // These options are all gc.root specific, we specify them so that the
+    // gc.root lowering code doesn't run.
+    NeededSafePoints = false;
+    UsesMetadata = false;
+    ForceRegisterSpill = true;
+  }
+
+  std::optional<bool> isGCManagedPointer(const Type *Ty) const override {
+    // Method is only valid on pointer typed values.
+    const PointerType *PT = cast<PointerType>(Ty);
+    // Kotlin/Native uses addrspace(1) for its GC-managed heap.
+    return (1 == PT->getAddressSpace());
+  }
+};
+
 } // end anonymous namespace
 
 // Register all the above so that they can be found at runtime.  Note that
@@ -127,6 +148,8 @@ static GCRegistry::Add<ShadowStackGC>
 static GCRegistry::Add<StatepointGC> D("statepoint-example",
                                        "an example strategy for statepoint");
 static GCRegistry::Add<CoreCLRGC> E("coreclr", "CoreCLR-compatible GC");
+static GCRegistry::Add<KotlinNativeGC>
+    F("kotlin-native", "Kotlin/Native GC strategy");
 
 // Provide hook to ensure the containing library is fully loaded.
 void llvm::linkAllBuiltinGCs() {}

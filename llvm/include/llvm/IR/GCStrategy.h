@@ -47,6 +47,7 @@
 #ifndef LLVM_IR_GCSTRATEGY_H
 #define LLVM_IR_GCSTRATEGY_H
 
+#include "llvm/IR/Function.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Registry.h"
 #include <optional>
@@ -80,6 +81,8 @@ protected:
 
   bool NeededSafePoints = false;    ///< if set, calls are inferred to be safepoints
   bool UsesMetadata = false;     ///< If set, backend must emit metadata tables.
+  bool ForceRegisterSpill = false; /// If set, force all registers to spill
+                                   /// regardless of calling convention
 
 public:
   LLVM_ABI GCStrategy();
@@ -129,6 +132,11 @@ public:
   bool needsSafePoints() const { return NeededSafePoints; }
 
   ///@}
+
+  /// True if force register spill is needed
+  bool needForceRegisterSpill() const { return ForceRegisterSpill; }
+
+  /// @}
 };
 
 /// Subclasses of GCStrategy are made available for use during compilation by
@@ -147,6 +155,12 @@ extern template class LLVM_TEMPLATE_ABI Registry<GCStrategy>;
 
 /// Lookup the GCStrategy object associated with the given gc name.
 LLVM_ABI std::unique_ptr<GCStrategy> getGCStrategy(const StringRef Name);
+
+/// Returns true if the function uses the Kotlin/Native delta-main GC
+/// strategy.
+inline bool isKotlinNativeGC(const Function &F) {
+  return F.hasGC() && F.getGC() == "kotlin-native";
+}
 
 } // end namespace llvm
 
