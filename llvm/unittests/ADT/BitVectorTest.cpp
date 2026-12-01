@@ -9,7 +9,9 @@
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallBitVector.h"
+#include "llvm/ADT/UniqueVector.h"
 #include "gtest/gtest.h"
+#include <set>
 
 using namespace llvm;
 
@@ -1332,6 +1334,81 @@ TEST(BitVectoryTest, Apply) {
     BitVector::apply(op2, out2, x, y, z);
     EXPECT_EQ(out2, expected2);
   }
+}
+
+TEST(BitVectorTest, LessThan) {
+  // Ordering is by size first, then by word contents from the low bits up. It
+  // is not the numeric order of the bits read as one integer.
+  BitVector Empty;
+  BitVector Size1(1);
+  BitVector Size1Bit0(1);
+  Size1Bit0.set(0);
+  BitVector Size2(2);
+
+  EXPECT_FALSE(Empty < Empty);
+  EXPECT_FALSE(Size1Bit0 < Size1Bit0);
+  EXPECT_FALSE(Size2 < Size2);
+
+  EXPECT_TRUE(Empty < Size1);
+  EXPECT_TRUE(Size1 < Size1Bit0);
+  EXPECT_TRUE(Size1Bit0 < Size2);
+  EXPECT_FALSE(Size2 < Size1Bit0);
+
+  // Equal vectors are not less than each other.
+  BitVector A = createBitVector<BitVector>(64, {{3, 9}, {20, 21}});
+  BitVector B = A;
+  EXPECT_FALSE(A < B);
+  EXPECT_FALSE(B < A);
+
+  // Same size: the words are compared from the low bits up.
+  BitVector LowBit = createBitVector<BitVector>(64, {{2, 3}});
+  BitVector HighBit = createBitVector<BitVector>(64, {{5, 6}});
+  EXPECT_TRUE(LowBit < HighBit);
+  EXPECT_FALSE(HighBit < LowBit);
+
+  // The size is compared before the word contents, so a larger vector is
+  // always greater.
+  BitVector Small = createBitVector<BitVector>(64, {{60, 61}});
+  BitVector Large = createBitVector<BitVector>(65, {{0, 1}});
+  EXPECT_TRUE(Small < Large);
+  EXPECT_FALSE(Large < Small);
+
+  // The lowest word decides first, whatever the higher words hold.
+  BitVector LowWord = createBitVector<BitVector>(128, {{0, 1}, {64, 65}});
+  BitVector HighWord = createBitVector<BitVector>(128, {{70, 71}});
+  EXPECT_TRUE(HighWord < LowWord);
+  EXPECT_FALSE(LowWord < HighWord);
+
+  // The order is transitive.
+  BitVector V1 = createBitVector<BitVector>(8, {});
+  BitVector V2 = createBitVector<BitVector>(8, {{0, 1}});
+  BitVector V3 = createBitVector<BitVector>(9, {});
+  EXPECT_TRUE(V1 < V2);
+  EXPECT_TRUE(V2 < V3);
+  EXPECT_TRUE(V1 < V3);
+  EXPECT_FALSE(V3 < V1);
+}
+
+TEST(BitVectorTest, LessThanAsKey) {
+  // A set keeps one entry per distinct vector.
+  std::set<BitVector> Set;
+  BitVector A = createBitVector<BitVector>(8, {{1, 2}});
+  BitVector B = createBitVector<BitVector>(8, {{2, 3}});
+  BitVector C = createBitVector<BitVector>(16, {{1, 2}});
+  Set.insert(A);
+  Set.insert(B);
+  Set.insert(C);
+  Set.insert(A);
+  EXPECT_EQ(3u, Set.size());
+
+  // UniqueVector gives each distinct vector the same ID.
+  UniqueVector<BitVector> Unique;
+  unsigned IdA = Unique.insert(A);
+  unsigned IdB = Unique.insert(B);
+  EXPECT_EQ(IdA, Unique.insert(A));
+  EXPECT_NE(IdA, IdB);
+  EXPECT_EQ(A, Unique[IdA]);
+  EXPECT_EQ(B, Unique[IdB]);
 }
 
 

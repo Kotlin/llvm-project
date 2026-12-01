@@ -26,6 +26,7 @@
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/InstructionSimplify.h"
+#include "llvm/Analysis/KotlinNativeLibraryInfo.h"
 #include "llvm/Analysis/MemoryBuiltins.h"
 #include "llvm/Analysis/MemorySSAUpdater.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
@@ -48,6 +49,7 @@
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/EHPersonalities.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/GCStrategy.h"
 #include "llvm/IR/GetElementPtrTypeIterator.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InstrTypes.h"
@@ -3647,6 +3649,14 @@ bool llvm::callsGCLeafFunction(const CallBase *Call,
   LibFunc LF;
   if (TLI.getLibFunc(*Call, LF)) {
     return TLI.has(LF);
+  }
+
+  // Kotlin/Native variadic runtime functions that a statepoint cannot wrap
+  // (see KotlinNativeLibraryInfo.h).
+  if (isKotlinNativeGC(*Call->getParent()->getParent())) {
+    KotlinNativeLibFunc KF;
+    if (getKotlinNativeLibFunc(*Call, KF))
+      return true;
   }
 
   return false;

@@ -752,7 +752,8 @@ struct FunCloner {
       }
       case LLVMAlloca: {
         LLVMTypeRef Ty = CloneType(LLVMGetAllocatedType(Src));
-        Dst = LLVMBuildAlloca(Builder, Ty, Name);
+        unsigned AddrSpace = LLVMGetPointerAddressSpace(LLVMTypeOf(Src));
+        Dst = LLVMBuildAllocaInAddrspace(Builder, Ty, Name, AddrSpace);
         LLVMSetAlignment(Dst, LLVMGetAlignment(Src));
         break;
       }
