@@ -5333,7 +5333,15 @@ public:
       VersionTuple Obsoleted, bool IsUnavailable, StringRef Message,
       bool IsStrict, StringRef Replacement, AvailabilityMergeKind AMK,
       int Priority, IdentifierInfo *IIEnvironment,
-      VersionTuple OrigAnyAppleOSVersion = {});
+      IdentifierInfo *InferredPlatformII = nullptr);
+
+  AvailabilityAttr *mergeAndInferAvailabilityAttr(
+      NamedDecl *D, const AttributeCommonInfo &CI, IdentifierInfo *Platform,
+      bool Implicit, VersionTuple Introduced, VersionTuple Deprecated,
+      VersionTuple Obsoleted, bool IsUnavailable, StringRef Message,
+      bool IsStrict, StringRef Replacement, AvailabilityMergeKind AMK,
+      int Priority, IdentifierInfo *IIEnvironment,
+      IdentifierInfo *InferredPlatformII);
 
   TypeVisibilityAttr *
   mergeTypeVisibilityAttr(Decl *D, const AttributeCommonInfo &CI,
